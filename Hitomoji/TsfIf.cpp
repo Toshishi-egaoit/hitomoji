@@ -297,10 +297,6 @@ STDMETHODIMP ChmTsfInterface::OnSetFocus(BOOL fFocus)
 
 // ITfKeyEventSink Implementation
 STDMETHODIMP ChmTsfInterface::OnTestKeyDown(ITfContext* pic, WPARAM wp, LPARAM lp, BOOL* pfEaten) {
-	if (ChmKeyEvent::IsIgnoredKey(wp)) {
-		*pfEaten = FALSE;
-		return S_OK;
-	}
 	*pfEaten = _pEngine->IsKeyEaten(wp);
 	if (!*pfEaten) {
 		_pEngine->InvalidateUnFinishByKey(wp);
@@ -315,7 +311,9 @@ STDMETHODIMP ChmTsfInterface::OnKeyDown(ITfContext* pic, WPARAM wp, LPARAM lp, B
 {
 	Debug(L"OnKeyDown");
 	*pfEaten = _pEngine->IsKeyEaten(wp);
-	if (*pfEaten) {
+	if (!*pfEaten) {
+		_pEngine->InvalidateUnFinishByKey(wp);
+	} else {
 
 		bool fEnd = false;
 		ChmKeyEvent kEv(wp, lp,_pEngine->GetState());
@@ -512,7 +510,8 @@ HRESULT ChmTsfInterface::_InvokeEditSession(ITfContext* pic, BOOL fEnd) {
 	CEditSessionBase* pES = nullptr;
 	const BOOL undo = _pEngine->UseUndoEditSession();
 	if (undo) {
-		pES = new CUndoEditSession(pic, _tfClientId, this, _pEngine->GetCompositionStr(), _pEngine->GetUndoDeleteLength());
+		pES = new CUndoEditSession(pic, _tfClientId, this, _pEngine->GetCompositionStr(),
+			_pEngine->GetUndoCommittedText());
 	} else {
 		pES = new CEditSession(pic, _tfClientId, this, _pEngine->GetCompositionStr(), fEnd,
 			_pEngine->GetProvisionalLength());

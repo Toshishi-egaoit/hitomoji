@@ -161,10 +161,11 @@ protected:
 
 TEST_F(Layer2Test, AppEditingKeysInvalidateCommittedUnFinish)
 {
-    const WPARAM keys[] = { VK_BACK, VK_DELETE, 'X', 'V', 'C', VK_LEFT };
+    const WPARAM keys[] = { VK_RETURN, VK_BACK, VK_DELETE, 'X', 'V', 'C', VK_LEFT, VK_UP, VK_HOME, VK_NEXT };
     for (WPARAM key : keys) {
         ChmEngine engine;
         EngineActivate(engine);
+        engine.SetIME(TRUE);
         InputChar(engine, 'A', L"あ");
         FinishComposition(engine, VK_RETURN, ChmFuncType::CompFinish, L"あ");
         ASSERT_TRUE(engine.CanUnFinish());
@@ -174,6 +175,7 @@ TEST_F(Layer2Test, AppEditingKeysInvalidateCommittedUnFinish)
         engine.InvalidateUnFinishByKey(key);
         EXPECT_FALSE(engine.CanUnFinish());
         EXPECT_EQ(0, engine.GetUndoDeleteLength());
+        EXPECT_TRUE(engine.GetUndoCommittedText().empty());
         TestKeyEventHelper::ResetState();
         engine.Deactivate();
     }
@@ -752,9 +754,14 @@ TEST_F(Layer2Test, CtrlZRestoresCompositionAfterExplicitFinish)
 
     EXPECT_TRUE(engine.CanUnFinish());
     EXPECT_EQ(1, engine.GetUndoDeleteLength());
+    EXPECT_EQ(L"か", engine.GetUndoCommittedText());
     EXPECT_TRUE(IsCtrlZKeyEaten(engine));
 
     UnFinishComposition(engine, L"か");
+
+    engine.ResetStatus();
+    EXPECT_FALSE(engine.CanUnFinish());
+    EXPECT_TRUE(engine.GetUndoCommittedText().empty());
 
     engine.Deactivate();
 }

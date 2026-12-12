@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#define HM_VERSION L"0.6.2"
+#define HM_VERSION L"0.6.2.2"
 
 enum class ChmFuncType {
 	None = 0,

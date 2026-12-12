@@ -60,7 +60,7 @@ public:
 		TfClientId tid,
 		ChmTsfInterface* pTsfIf,
 		std::wstring compositionStr,
-		LONG deleteLength);
+		std::wstring committedText);
 
 	STDMETHODIMP DoEditSession(TfEditCookie ec);
 
@@ -68,5 +68,5 @@ private:
 	HRESULT _GetDeleteRange(TfEditCookie ec, ITfRange** ppRange);
 
 	std::wstring _compositionStr;
-	LONG _deleteLength;
+	std::wstring _committedText;
 };

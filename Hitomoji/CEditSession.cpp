@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <msctf.h>
 #include <string>
+#include <utility>
 
 #include "CEditSession.h"
 #include "TsfIf.h"
@@ -227,12 +228,13 @@ CUndoEditSession::CUndoEditSession(
 	TfClientId tid,
 	ChmTsfInterface* pTsfIf,
 	std::wstring compositionStr,
-	LONG deleteLength)
-	: CEditSessionBase(pic, tid, pTsfIf), _compositionStr(compositionStr), _deleteLength(deleteLength) {
+	std::wstring committedText)
+	: CEditSessionBase(pic, tid, pTsfIf), _compositionStr(std::move(compositionStr)),
+	  _committedText(std::move(committedText)) {
 }
 
 STDMETHODIMP CUndoEditSession::DoEditSession(TfEditCookie ec) {
-	Debug(Format(L"UndoEditSession:del=%d str=>>%s<<", _deleteLength, _compositionStr.c_str()));
+	Debug(Format(L"UndoEditSession:del=%d str=>>%s<<", static_cast<LONG>(_committedText.size()), _compositionStr.c_str()));
 
 	ITfRange* pRange = nullptr;
 	HRESULT hr = _GetDeleteRange(ec, &pRange);
@@ -274,7 +276,9 @@ STDMETHODIMP CUndoEditSession::DoEditSession(TfEditCookie ec) {
 HRESULT CUndoEditSession::_GetDeleteRange(TfEditCookie ec, ITfRange** ppRange) {
 	if (!ppRange) return E_INVALIDARG;
 	*ppRange = nullptr;
-	if (_deleteLength <= 0) return E_INVALIDARG;
+	if (_committedText.empty()) return E_INVALIDARG;
+	// TODO: Verify IVS / combining characters where UTF-16 length may differ from TSF delete units.
+	const LONG deleteLength = static_cast<LONG>(_committedText.size());
 
 	TF_SELECTION sel;
 	ULONG fetched = 0;
@@ -309,15 +313,26 @@ HRESULT CUndoEditSession::_GetDeleteRange(TfEditCookie ec, ITfRange** ppRange) {
     // 5. 左へ ShiftStart
     // 起点から繋がっている Range なので、壁を越えて左へ ShiftStart できる可能性が高い
     LONG shifted = 0;
-    hr = pFullRange->ShiftStart(ec, -_deleteLength, &shifted, nullptr);
+    hr = pFullRange->ShiftStart(ec, -deleteLength, &shifted, nullptr);
     Debug(Format(L"Absolute Range ShiftStart: %d / Required: %d / HRESULT: 0x%08lX",
-        shifted, -_deleteLength, static_cast<unsigned long>(hr)));
+        shifted, -deleteLength, static_cast<unsigned long>(hr)));
 
-    if (FAILED(hr) || shifted != -_deleteLength) {
+    if (FAILED(hr) || shifted != -deleteLength) {
         pFullRange->Release();
         _pTsfIf->_NotifyInputError(_pic);
         return E_FAIL;
     }
+
+	// キー通知が届かずキャレットや本文が変わった場合の誤置換を防ぐ。
+	std::wstring actualText(_committedText.size() + 1, L'\0');
+	ULONG readLength = 0;
+	hr = pFullRange->GetText(ec, 0, actualText.data(), static_cast<ULONG>(actualText.size()), &readLength);
+	if (FAILED(hr) || readLength != _committedText.size() ||
+		actualText.compare(0, readLength, _committedText) != 0) {
+		pFullRange->Release();
+		_pTsfIf->_NotifyInputError(_pic);
+		return E_FAIL;
+	}
 
     *ppRange = pFullRange;
     return S_OK;

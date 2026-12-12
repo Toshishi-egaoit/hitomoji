@@ -54,7 +54,8 @@ public:
 	BOOL HasComposition() { return (_state == State::Selecting || _state == State::Inputing); }
 	BOOL CanUnFinish() const;
 	BOOL UseUndoEditSession() const { return _useUndoEditSession; }
-	LONG GetUndoDeleteLength() const { return _undoDeleteLength; }
+	LONG GetUndoDeleteLength() const { return static_cast<LONG>(_undoCommittedText.size()); }
+	const std::wstring& GetUndoCommittedText() const { return _undoCommittedText; }
 	BOOL ConsumeErrorRequest();
 	void InvalidateUnFinishByKey(WPARAM wp);
 	BOOL IsDirectInput(ChmFuncType tp) { return (tp == ChmFuncType::CharInputSpace) ; }
@@ -82,13 +83,13 @@ private:
 	// ASCII -> 全角 変換（v0.1.3 簡易実装）
 	static std::wstring AsciiToWide(const std::wstring& src);
 	void _FinishRaw(bool wide);
-	static LONG CountUndoDeleteLength(const std::wstring& src);
 	static BOOL IsLayer3LeadingSymbol(wchar_t ch);
 	static size_t CountLayer3LeadingSymbols(const std::wstring& src);
 
 	void SetError(void) ;
 	void _PrepareUnFinish();
 	void _ClearUnFinish();
+	void _ResetComposition();
 
 	// --- static members ---
 	ChmConfig* _pConfig;
@@ -104,6 +105,6 @@ private:
 	std::wstring _converted; // かな変換できた部分
 	std::wstring _pending; // かなに変換できていない部分（残り）
 	BOOL _useUndoEditSession;
-	LONG _undoDeleteLength;
+	std::wstring _undoCommittedText;
 	BOOL _hasErrorRequest;
 };

@@ -22,7 +22,7 @@ bool IsSokuonPendingChar(wchar_t ch)
 
 ChmEngine::ChmEngine(DefaultConfigLoader defaultConfigLoader)
 	: _isON(FALSE), _state(State::None), _converted(L""), _pending(L""),
-	  _useUndoEditSession(FALSE), _undoDeleteLength(0), _hasErrorRequest(FALSE),
+	  _useUndoEditSession(FALSE), _hasErrorRequest(FALSE),
 	  _defaultConfigLoader(std::move(defaultConfigLoader))
 {
 	_pRawInputStore = new ChmRawInputStore();
@@ -189,7 +189,7 @@ BOOL ChmEngine::IsKeyEaten(WPARAM wp) {
 }
 
 BOOL ChmEngine::CanUnFinish() const {
-	return _pRawInputStore && _pRawInputStore->hasBackup() && _undoDeleteLength > 0;
+	return _pRawInputStore && _pRawInputStore->hasBackup() && !_undoCommittedText.empty();
 }
 
 void ChmEngine::InvalidateUnFinishByKey(WPARAM wp) {
@@ -200,11 +200,6 @@ void ChmEngine::InvalidateUnFinishByKey(WPARAM wp) {
 	if (ev.IsUnFinishKey()) return;
 
 	_ClearUnFinish();
-}
-
-LONG ChmEngine::CountUndoDeleteLength(const std::wstring& src) {
-	// TODO: Verify IVS / combining characters where UTF-16 length may differ from TSF delete units.
-	return (LONG)src.length();
 }
 
 BOOL ChmEngine::IsLayer3LeadingSymbol(wchar_t ch) {
@@ -233,15 +228,15 @@ size_t ChmEngine::CountLayer3LeadingSymbols(const std::wstring& src) {
 }
 
 void ChmEngine::_PrepareUnFinish() {
-	_undoDeleteLength = CountUndoDeleteLength(GetCompositionStr());
-	if (_undoDeleteLength > 0) {
+	_undoCommittedText = GetCompositionStr();
+	if (!_undoCommittedText.empty()) {
 		_pRawInputStore->backup();
 	}
 }
 
 void ChmEngine::_ClearUnFinish() {
 	_useUndoEditSession = FALSE;
-	_undoDeleteLength = 0;
+	_undoCommittedText.clear();
 	if (_pRawInputStore) {
 		_pRawInputStore->clearBackup();
 	}
@@ -606,12 +601,17 @@ BOOL ChmEngine::UpdateOther(const ChmKeyEvent& keyEvent, bool& pEndComposition){
 void ChmEngine::PostUpdateComposition(){
 	// 変換中でなくなった場合は、残りかすを処分
 	if (!HasComposition()) {
-		ResetStatus();
+		_ResetComposition();
 	}
 	return;
 }
 
 void ChmEngine::ResetStatus() {
+	_ClearUnFinish();
+	_ResetComposition();
+}
+
+void ChmEngine::_ResetComposition() {
 	_state = State::None;
 	_useUndoEditSession = FALSE;
 	_pRawInputStore->clear();

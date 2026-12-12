@@ -600,6 +600,40 @@ TEST_F(Layer3Test, ConvertKeyFiltersKanjiSelectionByRadical)
     engine.Deactivate();
 }
 
+TEST_F(Layer3Test, CanRefineCandidatesByAddingRadicalDuringSelection)
+{
+    ChmEngine engine;
+    EngineActivate(engine);
+    engine.SetIME(TRUE);
+    InputKeys(engine, "KEI", L"けい");
+
+    ChmCandidatePage page;
+    StartSelection(engine, page);
+
+    bool endComposition = true;
+    const auto radicalKey = MakeKey('8', engine.GetState(), true);
+    ASSERT_TRUE(engine.IsKeyEaten('8'));
+    ASSERT_EQ(ChmFuncType::SelectCancelAndInput, radicalKey.GetType());
+    ASSERT_TRUE(engine.UpdateComposition(radicalKey, endComposition));
+    ASSERT_FALSE(endComposition);
+    ASSERT_EQ(ChmEngine::State::Inputing, engine.GetState());
+    ASSERT_EQ(L"けい*", engine.GetCompositionStr());
+    EXPECT_FALSE(engine.GetCandidatePage(page));
+
+    InputKeys(engine, "GONBENN", L"けい*ごんべん");
+    StartSelection(engine, page);
+    bool foundKei = false;
+    for (UINT pageNumber = 0; pageNumber < page.totalPages; ++pageNumber) {
+        if (pageNumber > 0) SelectNextPage(engine, page);
+        for (const auto& candidate : page.kanjiInfo) {
+            EXPECT_EQ(149u, candidate.radical.number);
+            if (candidate.codePoint == 0x8A08u) foundKei = true; // 計
+        }
+    }
+    EXPECT_TRUE(foundKei);
+    engine.Deactivate();
+}
+
 TEST_F(Layer3Test, ConvertKeyKeepsInputingAndRequestsErrorWhenYomiDoesNotExist)
 {
     ChmEngine engine;
@@ -1114,9 +1148,11 @@ TEST_F(Layer3Test, SelectInputPreservesLeadingSymbolsInCommittedComposition)
 TEST_F(Layer3Test, RightArrowExcludesOneMoreCharacterFromYomi)
 {
     ChmEngine engine([]() -> std::unique_ptr<std::wistream> {
-        return std::make_unique<std::wistringstream>(L"[function-key]\nRIGHT=finish-1char\n");
+        return std::make_unique<std::wistringstream>(
+            L"[function-key]\nRIGHT=finish-1char\nUP=cancel-finish\n");
     });
     EngineActivate(engine);
+    engine.SetIME(TRUE);
     EXPECT_FALSE(engine.IsKeyEaten(VK_RIGHT));
     InputKeys(engine, "NIHAA", L"にはあ");
 
@@ -1139,6 +1175,11 @@ TEST_F(Layer3Test, RightArrowExcludesOneMoreCharacterFromYomi)
     SelectCandidate(engine, 'D', L"には会");
     engine.PostUpdateComposition();
     EXPECT_EQ(0, engine.GetProvisionalLength());
+    EXPECT_TRUE(engine.IsKeyEaten(VK_UP));
+    EXPECT_FALSE(engine.IsKeyEaten(VK_RETURN));
+    engine.InvalidateUnFinishByKey(VK_RETURN);
+    EXPECT_FALSE(engine.CanUnFinish());
+    EXPECT_FALSE(engine.IsKeyEaten(VK_UP));
     engine.Deactivate();
 }
 
