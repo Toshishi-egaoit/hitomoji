@@ -34,6 +34,10 @@ if not exist "%TARGET_DIR%" (
     mkdir "%TARGET_DIR%"
 )
 
+if not exist "%TARGET_DIR32%" (
+    mkdir "%TARGET_DIR32%"
+)
+
 :: 3. Žg—p’†‚ÌŒ»s”Å‚ð .old ‚É‘Þ”ð
 if exist "%TARGET_DLL%" (
     move /y "%TARGET_DLL%" "%TARGET_DLL%.old" >nul 2>&1
